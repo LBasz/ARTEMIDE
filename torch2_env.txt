@@ -1,14 +1,33 @@
+### PYTHON (bach, env: torch2)
 conda create -n torch2 python=3.9
 conda activate torch2
 pip install numpy matplotlib pandas
 pip3 install torch==2.0.1 torchvision==0.15.2 torchaudio==2.0.2
 pip install seaborn scipy h5py astropy astroml photutils shapely opencv-python cloudpickle tqdm ipykernel ipywidgets pycocotools pyregion torchinfo prettytable
 
-### > nvidia-smi
-# Google Colab: NVIDIA-SMI 525.105.17   Driver Version: 525.105.17   CUDA Version: 12.0
-# bach:         NVIDIA-SMI 515.65.01    Driver Version: 515.65.01    CUDA Version: 11.7
+### PYTHON (bach, env: torch2)
+# python:      3.9.13
+# torch:       2.0.1 (2.0.1+cu117)
+# torchvision: 0.15.2 (0.15.2+cu117)
+# cudnn:       8.5.0.96
+# numpy:       1.23.4
+# pandas:      2.1.0
+# matplotlib:  3.7.3
+# seaborn:     0.12.2
+# scipy:       1.11.2
+# h5py:        3.9.0
+# astropy:     5.3.3
+# astroml:     1.0.2
+# photutils:   1.9.0
+# shapely:     2.0.1
+# cv2:         4.8.0
+# cloudpickle: 2.2.1
+# pycocotools: 2.0.7
+# pyregion:    2.2.0
+# torchinfo:   1.8.0
+# prettytable: 3.9.0
 
-### > PYTHON (Google Colab)
+### PYTHON (Google Colab)
 # python:      3.10.12
 # torch:       2.0.1 (2.0.1+cu118)
 # torchvision: 0.15.2 (0.15.2+cu118)
@@ -30,24 +49,6 @@ pip install seaborn scipy h5py astropy astroml photutils shapely opencv-python c
 # torchinfo:   1.8.0
 # prettytable: 3.9.0
 
-### > PYTHON (bach, env: torch2)
-# python:      3.9.13
-# torch:       2.0.1 (2.0.1+cu117)
-# torchvision: 0.15.2 (0.15.2+cu117)
-# cudnn:       8.5.0.96
-# numpy:       1.23.4
-# pandas:      2.1.0
-# matplotlib:  3.7.3
-# seaborn:
-# scipy:       1.11.2
-# h5py:        3.9.0
-# astropy:     5.3.3
-# astroml:
-# photutils:   1.9.0
-# shapely:
-# cv2:         4.8.0
-# cloudpickle:
-# pycocotools:
-# pyregion:    2.2.0
-# torchinfo:   1.8.0
-# prettytable: 3.9.0
+### > nvidia-smi
+# bach:         NVIDIA-SMI 515.65.01    Driver Version: 515.65.01    CUDA Version: 11.7
+# Google Colab: NVIDIA-SMI 525.105.17   Driver Version: 525.105.17   CUDA Version: 12.0

@@ -18,6 +18,7 @@ pip install seaborn scipy h5py astropy astroml photutils shapely opencv-python c
 # h5py:        3.9.0
 # astropy:     5.3.3
 # astroml:     1.0.2
+# scikit-image:0.22.0
 # photutils:   1.9.0
 # shapely:     2.0.1
 # cv2:         4.8.0
@@ -40,6 +41,7 @@ pip install seaborn scipy h5py astropy astroml photutils shapely opencv-python c
 # h5py:        3.9.0
 # astropy:     5.3.3
 # astroml:     1.0.2
+# scikit-image:0.19.3
 # photutils:   1.9.0
 # shapely:     2.0.1
 # cv2:         4.8.0

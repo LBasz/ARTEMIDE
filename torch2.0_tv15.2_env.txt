@@ -5,7 +5,11 @@ pip install numpy==1.23 matplotlib==3.7 pandas==2.1
 pip3 install torch==2.0.1 torchvision==0.15.2 torchaudio==2.0.2
 pip install seaborn==0.12 scipy==1.11 h5py==3.9 astropy==5.3 astroml==1.0 photutils==1.9 shapely==2.0 opencv-python==4.8 cloudpickle==2.2 pycocotools==2.0 pyregion==2.2 torchinfo==1.8 prettytable==3.9 tqdm ipykernel ipywidgets
 
+################################################################################
 ### PYTHON (bach, env: torch2)
+################################################################################
+# Package                          Version
+# -------------------------------- ---------------------
 # python:      3.9.13
 # torch:       2.0.1 (2.0.1+cu117)
 # torchvision: 0.15.2 (0.15.2+cu117)
@@ -28,7 +32,11 @@ pip install seaborn==0.12 scipy==1.11 h5py==3.9 astropy==5.3 astroml==1.0 photut
 # torchinfo:   1.8.0
 # prettytable: 3.9.0
 
+################################################################################
 ### PYTHON (Google Colab)
+################################################################################
+# Package                          Version
+# -------------------------------- ---------------------
 # python:      3.10.12
 # torch:       2.0.1 (2.0.1+cu118)
 # torchvision: 0.15.2 (0.15.2+cu118)
@@ -51,6 +59,8 @@ pip install seaborn==0.12 scipy==1.11 h5py==3.9 astropy==5.3 astroml==1.0 photut
 # torchinfo:   1.8.0
 # prettytable: 3.9.0
 
+################################################################################
 ### > nvidia-smi
+################################################################################
 # bach:         NVIDIA-SMI 515.65.01    Driver Version: 515.65.01    CUDA Version: 11.7
 # Google Colab: NVIDIA-SMI 525.105.17   Driver Version: 525.105.17   CUDA Version: 12.0

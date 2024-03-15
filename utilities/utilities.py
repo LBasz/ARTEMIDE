@@ -1,0 +1,135 @@
+import os
+import sys
+import ast
+import numpy as np
+import pandas as pd
+from tqdm import tqdm
+
+import matplotlib.pyplot as plt
+import matplotlib.patches as patches
+from mpl_toolkits.axes_grid1 import make_axes_locatable
+
+from astropy.io import fits
+from astropy.wcs import WCS
+
+from skimage.segmentation import clear_border
+from skimage.measure import label, regionprops
+from skimage.morphology import closing, square
+
+################################################################################
+
+def remove_small_objects(root, csv_file, area_min, delta, save_csv=True):
+    """Remove from the csv file with ALL the simulated clusters the images that
+    do not contain any lensed object with area larger at least than `area_min`.
+    Save the csv file into a new one called: 
+        'data-combined-no-small-'+str(area_min)+'.csv'
+    """
+    df_clusters  = pd.read_csv(root+csv_file)
+    df_clusters_ = pd.DataFrame(columns=df_clusters.columns)
+    fits_img     = list(df_clusters['FITS'].values)
+    clusters     = list(set(list(df_clusters['cluster'].values)))
+
+    for idx in tqdm(range(len(df_clusters))):
+        cluster = None
+        # get the name of the cluster of the current image
+        for clst in clusters:
+            if clst in fits_img[idx]:
+                cluster = clst
+                break
+        dir_fits = root+cluster
+        img_path = dir_fits+'/'+fits_img[idx]
+        hdul     = fits.open(img_path)
+        # fits header, WCS, pixelscale
+        header     = hdul[0].header
+        wcs        = WCS(hdul[1].header)
+        pixelscale = np.abs(hdul[1].header['PC2_2'])
+        # mask (image of the lensed source)
+        mask_g = hdul[4].data
+        mask_r = hdul[5].data
+        mask_i = hdul[6].data
+        mask   = mask_g+mask_r+mask_i
+        hdul.close()
+        masks_10_split, bboxes, areas, num_objs = get_mask_bboxes(mask=mask, area_min=area_min, delta=delta) 
+        if len(bboxes):
+            df_clusters_.loc[len(df_clusters_)] = df_clusters.iloc[idx]
+    if save_csv:
+        df_clusters_.to_csv('data-combined-no-small-'+str(area_min)+'-'+str(delta)+'.csv', index=False)
+    print('DONE!')
+
+################################################################################
+
+def get_mask_bboxes(mask, threshf=0.05, area_min=0, delta=40):
+    """
+    Given the input a single array (999,999) containing only the simulated
+    lensed images, this method puts a threshold given by threshf*np.max(mask),
+    which is exactly the same method we use in the simulation code to extract
+    the bounding boxes. Then, the objects that remain are assigned a different
+    label in the mask: 0 for the background, 1 for the first lensed image, 2
+    for the second lensed image, and so on. Then we produce an array of
+    binary masks, one for each single lensed image, obtaining and array of
+    shape: (lensed_images+1,999,999), where +1 is because of the background
+    class. We then neglect the 0th channel, which contains the mask of
+    the background that we do not need. Finally, for each binary mask, we get 
+    the bbox surrounding it, and compute its area.
+    """
+    thresh      = threshf*np.max(mask)
+    bw          = closing(mask>thresh, square(3))
+    cleared     = clear_border(bw)
+    label_image = label(cleared)
+    obj_ids     = np.unique(label_image)
+    obj_ids     = obj_ids[1:] # neglect the 0th channel, which is a mask of the background
+    num_objs    = len(obj_ids)
+    #print('label_image.shape =',label_image.shape)
+    masks_10    = label_image == obj_ids[:, None, None]
+    masks_10    = masks_10.astype('uint8')
+    #print('masks_10.shape =', masks_10.shape)
+    boxes = []
+    areas = []
+    for region in regionprops(label_image):
+        minr, minc, maxr, maxc = region.bbox
+        xmin = minc
+        xmax = maxc
+        ymin = minr
+        ymax = maxr
+        dx   = xmax - xmin
+        dy   = ymax - ymin
+        cond_1 = (region.area >= area_min) 
+        cond_2 = (dx >= delta)
+        cond_3 = (dy >= delta)
+        # print('\n')
+        # print(region.area)
+        # print(dx)
+        # print(dy)
+        # If the bbox is sufficiently large, append it
+        if (cond_1 and (cond_2 or cond_3)):
+            boxes.append([xmin, ymin, xmax, ymax])
+            areas.append(region.area)
+    #print('boxes =', boxes)
+    return masks_10, boxes, areas, num_objs
+
+################################################################################
+
+def list_csv_files(directory):
+    try:
+        # Ensure the provided directory exists
+        if not os.path.exists(directory):
+            raise FileNotFoundError(f"The directory '{directory}' does not exist.")
+        # Initialize an empty list to store CSV files
+        csv_files = []
+        # List all files in the directory
+        files = os.listdir(directory)
+        # Filter files that end with ".csv"
+        csv_files = [file for file in files if file.endswith(".csv")]
+        # Print the list of CSV files
+        #if csv_files:
+        #    print(f"CSV files in '{directory}':")
+        #    for csv_file in csv_files:
+        #        print(csv_file)
+        #else:
+        #    print(f"No CSV files found in '{directory}'.")
+        return csv_files
+
+    except Exception as e:
+        print(f"An error occurred: {str(e)}")
+
+################################################################################

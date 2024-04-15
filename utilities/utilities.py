@@ -5,10 +5,6 @@ import numpy as np
 import pandas as pd
 from tqdm import tqdm
 
-import matplotlib.pyplot as plt
-import matplotlib.patches as patches
-from mpl_toolkits.axes_grid1 import make_axes_locatable
-
 from astropy.io import fits
 from astropy.wcs import WCS
 
@@ -17,8 +13,9 @@ from skimage.measure import label, regionprops
 from skimage.morphology import closing, square
 
 ################################################################################
+################################################################################
 
-def remove_small_objects(root, csv_file, area_min, delta, save_csv=True):
+def remove_small_objects(root, csv_file, area_min, delta, type, save_csv=True):
     """Remove from the csv file with ALL the simulated clusters the images that
     do not contain any lensed object with area larger at least than `area_min`.
     Save the csv file into a new one called: 
@@ -44,12 +41,20 @@ def remove_small_objects(root, csv_file, area_min, delta, save_csv=True):
         wcs        = WCS(hdul[1].header)
         pixelscale = np.abs(hdul[1].header['PC2_2'])
         # mask (image of the lensed source)
-        mask_g = hdul[4].data
-        mask_r = hdul[5].data
-        mask_i = hdul[6].data
-        mask   = mask_g+mask_r+mask_i
+        if type=='KiDS':
+            mask_g = hdul[4].data
+            mask_r = hdul[5].data
+            mask_i = hdul[6].data
+            mask   = mask_g+mask_r+mask_i
+        elif type=='EUCLID':
+            mask_I = hdul[5].data
+            mask_Y = hdul[6].data
+            mask_J = hdul[7].data
+            mask_H = hdul[8].data
+            mask   = mask_I+mask_Y+mask_J+mask_H 
         hdul.close()
         masks_10_split, bboxes, areas, num_objs = get_mask_bboxes(mask=mask, area_min=area_min, delta=delta) 
+        # If there is at least one object with area larger than `area_min`, append the row:
         if len(bboxes):
             df_clusters_.loc[len(df_clusters_)] = df_clusters.iloc[idx]
     if save_csv:
@@ -57,11 +62,12 @@ def remove_small_objects(root, csv_file, area_min, delta, save_csv=True):
     print('DONE!')
 
 ################################################################################
+################################################################################
 
 def get_mask_bboxes(mask, threshf=0.05, area_min=0, delta=40):
     """
     Given the input a single array (999,999) containing only the simulated
-    lensed images, this method puts a threshold given by threshf*np.max(mask),
+    lensed images, this method puts a threshold given by 'threshf*np.max(mask)',
     which is exactly the same method we use in the simulation code to extract
     the bounding boxes. Then, the objects that remain are assigned a different
     label in the mask: 0 for the background, 1 for the first lensed image, 2
@@ -69,8 +75,8 @@ def get_mask_bboxes(mask, threshf=0.05, area_min=0, delta=40):
     binary masks, one for each single lensed image, obtaining and array of
     shape: (lensed_images+1,999,999), where +1 is because of the background
     class. We then neglect the 0th channel, which contains the mask of
-    the background that we do not need. Finally, for each binary mask, we get 
-    the bbox surrounding it, and compute its area.
+    the background. Finally, for each binary mask, we get the bbox surrounding
+    it, and compute its area.
     """
     thresh      = threshf*np.max(mask)
     bw          = closing(mask>thresh, square(3))
@@ -93,7 +99,7 @@ def get_mask_bboxes(mask, threshf=0.05, area_min=0, delta=40):
         ymax = maxr
         dx   = xmax - xmin
         dy   = ymax - ymin
-        cond_1 = (region.area >= area_min) 
+        cond_1 = (region.area >= area_min-0.10*area_min) 
         cond_2 = (dx >= delta)
         cond_3 = (dy >= delta)
         # print('\n')
@@ -107,6 +113,7 @@ def get_mask_bboxes(mask, threshf=0.05, area_min=0, delta=40):
     #print('boxes =', boxes)
     return masks_10, boxes, areas, num_objs
 
+################################################################################
 ################################################################################
 
 def list_csv_files(directory):
@@ -132,4 +139,110 @@ def list_csv_files(directory):
     except Exception as e:
         print(f"An error occurred: {str(e)}")
 
+################################################################################
+################################################################################
+
+def clip_percentile(img, perc=98):
+    """
+    Clips the pixel values of an image based on the given percentile.
+
+    Parameters:
+    img (numpy.ndarray): The input image.
+    perc (float): The percentile value to clip the pixel values. Default is 98.
+
+    Returns:
+    numpy.ndarray: The clipped image.
+
+    Raises:
+    AssertionError: If the percentile value is not between 0 and 100.
+    """
+
+    assert perc<100
+    assert perc>0
+    
+    if len(np.shape(img))==2:
+        img = np.expand_dims(img, axis=0)
+
+    lim = 100-perc
+    img_clipped = np.zeros_like(img)
+    for i in range(img.shape[0]):
+        img_i   = img[i,:,:]
+        img_i_f = img_i.flatten()
+        p1      = np.percentile(img_i_f, 100-(perc+lim/2.))
+        p2      = np.percentile(img_i_f,     (perc+lim/2.))
+        clipped = np.clip(img_i, p1, p2)
+        img_clipped[i,:,:] = clipped
+
+    if np.shape(img_clipped)[0]==1:
+        img_clipped = np.squeeze(img_clipped)
+
+    return img_clipped
+
+################################################################################
+################################################################################
+
+def max_min_image(root, clusters, type, clip):
+    min_cl  = []
+    max_cl  = []
+    mean_cl = []
+    std_cl  = []
+    for cluster in tqdm(clusters):
+        # if cluster!='A2744':
+        #     continue
+        dir_fits   = root+cluster
+        dir_csv    = root+'csv/'
+        df_cluster = pd.read_csv(dir_csv+'data-'+cluster+'.csv')
+        fits_img   = sorted(list(df_cluster['FITS'].values))
+        min_im  = []
+        max_im  = []
+        mean_im = []
+        std_im  = []
+        for fits_file in fits_img:
+            # load fits image
+            img_path = dir_fits+'/'+fits_file
+            hdul     = fits.open(img_path)
+            # images
+            if type=='KiDS':
+                img_g = hdul[1].data
+                img_r = hdul[2].data
+                img_i = hdul[3].data
+                img   = np.stack((img_i, img_r, img_g))
+            elif type=='EUCLID':
+                img_I  = hdul[1].data
+                img_Y  = hdul[2].data
+                img_JH = (hdul[3].data + hdul[4].data)/2.
+                img   = np.stack((img_I, img_Y, img_JH))
+            hdul.close()
+            # Remove the nan with the average value of the image, but computed 
+            # without considering the nan values
+            for i, band in enumerate(img):
+                #print('NaN in: ', fits_file)
+                if np.isnan(band).any():
+                    img[i] = np.nan_to_num(band, nan=np.nanmean(band))
+            # if np.isnan(img).any():
+            #     print('NaN in: ', fits_file)
+            #     if np.isnan(img[0]).any():
+            #         print('NaN in I/g')
+            #     if np.isnan(img[1]).any():  
+            #         print('NaN in Y/r')
+            #     if np.isnan(img[2]).any():
+            #         print('NaN in JH/i')
+            if clip:
+                old_shape = np.shape(img)
+                img = clip_percentile(img, perc=98)
+                assert np.shape(img)==old_shape
+            #    
+            min_im.append(np.min(img))
+            max_im.append(np.max(img))
+            mean_im.append(np.mean(img))
+            std_im.append(np.std(img))
+
+        min_cl.append(np.min(min_im))
+        max_cl.append(np.max(max_im))
+        mean_cl.append(np.mean(mean_im))
+        std_cl.append(np.mean(std_im))
+
+    return min_cl, max_cl, mean_cl, std_cl
+
+################################################################################
 ################################################################################

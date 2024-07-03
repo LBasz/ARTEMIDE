@@ -7,6 +7,7 @@ from tqdm import tqdm
 
 from astropy.io import fits
 from astropy.wcs import WCS
+from astropy.visualization import make_lupton_rgb
 
 from skimage.segmentation import clear_border
 from skimage.measure import label, regionprops
@@ -60,6 +61,8 @@ def remove_small_objects(root, csv_file, area_min, delta, type, save_csv=True):
     if save_csv:
         df_clusters_.to_csv('data-combined-no-small-'+str(area_min)+'-'+str(delta)+'.csv', index=False)
     print('DONE!')
+
+    return df_clusters_
 
 ################################################################################
 ################################################################################
@@ -156,13 +159,10 @@ def clip_percentile(img, perc=98):
     Raises:
     AssertionError: If the percentile value is not between 0 and 100.
     """
-
     assert perc<100
     assert perc>0
-    
     if len(np.shape(img))==2:
         img = np.expand_dims(img, axis=0)
-
     lim = 100-perc
     img_clipped = np.zeros_like(img)
     for i in range(img.shape[0]):
@@ -172,16 +172,14 @@ def clip_percentile(img, perc=98):
         p2      = np.percentile(img_i_f,     (perc+lim/2.))
         clipped = np.clip(img_i, p1, p2)
         img_clipped[i,:,:] = clipped
-
     if np.shape(img_clipped)[0]==1:
         img_clipped = np.squeeze(img_clipped)
-
     return img_clipped
 
 ################################################################################
 ################################################################################
 
-def max_min_image(root, clusters, type, clip):
+def max_min_image(root, clusters, type, clip=True):
     min_cl  = []
     max_cl  = []
     mean_cl = []
@@ -211,7 +209,7 @@ def max_min_image(root, clusters, type, clip):
                 img_I  = hdul[1].data
                 img_Y  = hdul[2].data
                 img_JH = (hdul[3].data + hdul[4].data)/2.
-                img   = np.stack((img_I, img_Y, img_JH))
+                img    = np.stack((img_I, img_Y, img_JH))
             hdul.close()
             # Remove the nan with the average value of the image, but computed 
             # without considering the nan values
@@ -241,6 +239,96 @@ def max_min_image(root, clusters, type, clip):
         max_cl.append(np.max(max_im))
         mean_cl.append(np.mean(mean_im))
         std_cl.append(np.mean(std_im))
+
+    return min_cl, max_cl, mean_cl, std_cl
+
+################################################################################
+################################################################################
+
+def max_min_image_channel(root, clusters, type, clip=True, lupton=False):
+    # ch0 = g/I, ch1 = r/Y, ch2 = i/JH
+    if type=='KiDS':
+        ch0 = 'g'
+        ch1 = 'r'
+        ch2 = 'i'
+    elif type=='EUCLID':
+        ch0 = 'I'
+        ch1 = 'Y'
+        ch2 = 'JH'
+    min_cl  = {ch0: [], ch1: [], ch2: []}
+    max_cl  = {ch0: [], ch1: [], ch2: []}
+    mean_cl = {ch0: [], ch1: [], ch2: []}
+    std_cl  = {ch0: [], ch1: [], ch2: []}
+    #
+    for cluster in tqdm(clusters):
+        #if cluster!='A2744':
+        #    continue
+        dir_fits   = root+cluster
+        dir_csv    = root+'csv/'
+        df_cluster = pd.read_csv(dir_csv+'data-'+cluster+'.csv')
+        fits_img   = sorted(list(df_cluster['FITS'].values))
+        min_im  = {ch0: [], ch1: [], ch2: []}
+        max_im  = {ch0: [], ch1: [], ch2: []}
+        mean_im = {ch0: [], ch1: [], ch2: []}
+        std_im  = {ch0: [], ch1: [], ch2: []}
+        for fits_file in fits_img:
+            # load fits image
+            img_path = dir_fits+'/'+fits_file
+            hdul     = fits.open(img_path)
+            # images
+            if type=='KiDS':
+                img_g = hdul[1].data
+                img_r = hdul[2].data
+                img_i = hdul[3].data
+                img   = np.stack((img_i, img_r, img_g))
+            elif type=='EUCLID':
+                img_I  = hdul[1].data
+                img_Y  = hdul[2].data
+                img_JH = (hdul[3].data + hdul[4].data)/2.
+                img    = np.stack((img_I, img_Y, img_JH))
+            hdul.close()
+            # Remove the nan with the average value of the image, but computed 
+            # without considering the nan values
+            for i, band in enumerate(img):
+                #print('NaN in: ', fits_file)
+                if np.isnan(band).any():
+                    img[i] = np.nan_to_num(band, nan=np.nanmean(band))
+            # if np.isnan(img).any():
+            #     print('NaN in: ', fits_file)
+            #     if np.isnan(img[0]).any():
+            #         print('NaN in I/g')
+            #     if np.isnan(img[1]).any():  
+            #         print('NaN in Y/r')
+            #     if np.isnan(img[2]).any():
+            #         print('NaN in JH/i')
+            if clip:
+                old_shape = np.shape(img)
+                img = clip_percentile(img, perc=98)
+                assert np.shape(img)==old_shape
+                #print(np.shape(img)) # (3, 1199, 1199)
+            if lupton:
+                img = make_lupton_rgb(img[0], img[1], img[2], 
+                                      stretch=0.5, 
+                                      Q=10,
+                                      minimum=0)
+                img = np.moveaxis(img, -1, 0)
+                # make_lupton_rgb() returns images in uint8 in [0,255]
+                img = img / 255.
+                #print(np.shape(img)) # (3, 1199, 1199)
+            #    
+            for i, key in enumerate(min_im):
+                min_im[key].append(np.min(img[i]))
+                max_im[key].append(np.max(img[i]))
+                mean_im[key].append(np.mean(img[i]))
+                std_im[key].append(np.std(img[i]))
+            
+            #break
+    
+        for key in min_cl:
+            min_cl[key].append(np.min(min_im[key]))
+            max_cl[key].append(np.max(max_im[key]))
+            mean_cl[key].append(np.mean(mean_im[key]))
+            std_cl[key].append(np.mean(std_im[key]))
 
     return min_cl, max_cl, mean_cl, std_cl
 

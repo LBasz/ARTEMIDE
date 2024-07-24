@@ -179,7 +179,7 @@ def clip_percentile(img, perc=98):
 ################################################################################
 ################################################################################
 
-def max_min_image(root, clusters, type, clip=True):
+def max_min_image(root, clusters, type, clip=True, clip_perc=98):
     min_cl  = []
     max_cl  = []
     mean_cl = []
@@ -227,7 +227,7 @@ def max_min_image(root, clusters, type, clip=True):
             #         print('NaN in JH/i')
             if clip:
                 old_shape = np.shape(img)
-                img = clip_percentile(img, perc=98)
+                img = clip_percentile(img, perc=clip_perc)
                 assert np.shape(img)==old_shape
             #    
             min_im.append(np.min(img))
@@ -245,7 +245,7 @@ def max_min_image(root, clusters, type, clip=True):
 ################################################################################
 ################################################################################
 
-def max_min_image_channel(root, clusters, type, clip=True, lupton=False):
+def max_min_image_channel(root, clusters, type, clip=True, clip_perc=98, lupton=False):
     # ch0 = g/I, ch1 = r/Y, ch2 = i/JH
     if type=='KiDS':
         ch0 = 'g'
@@ -301,9 +301,9 @@ def max_min_image_channel(root, clusters, type, clip=True, lupton=False):
             #         print('NaN in Y/r')
             #     if np.isnan(img[2]).any():
             #         print('NaN in JH/i')
-            if clip:
+            if clip != 0:
                 old_shape = np.shape(img)
-                img = clip_percentile(img, perc=98)
+                img = clip_percentile(img, perc=clip_perc)
                 assert np.shape(img)==old_shape
                 #print(np.shape(img)) # (3, 1199, 1199)
             if lupton:

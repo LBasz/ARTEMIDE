@@ -3,7 +3,7 @@ conda create -n torch2 python=3.9
 conda activate torch2
 pip install numpy==1.23 matplotlib==3.7 pandas==2.1
 pip3 install torch==2.0.1 torchvision==0.15.2 torchaudio==2.0.2
-pip install seaborn==0.12 scipy==1.11 h5py==3.9 astropy==5.3 astroml==1.0 photutils==1.9 shapely==2.0 opencv-python==4.8 cloudpickle==2.2 pycocotools==2.0 pyregion==2.2 torchinfo==1.8 prettytable==3.9 tqdm scikit-image# ipykernel ipywidgets
+pip install seaborn==0.12 scipy==1.11 h5py==3.9 astropy==5.3 astroml==1.0 photutils==1.9 shapely==2.0 opencv-python==4.8 cloudpickle==2.2 pycocotools==2.0 pyregion==2.2 torchinfo==1.8 prettytable==3.9 tqdm scikit-image timm # ipykernel ipywidgets
 conda install ipykernel --update-deps --force-reinstall
 
 ################################################################################

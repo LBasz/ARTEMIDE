@@ -4,7 +4,7 @@ conda activate torch2.1
 pip install numpy matplotlib pandas
 pip3 install torch==2.1.2
 pip3 install torchvision==0.16.2
-pip install seaborn scipy h5py astropy astroml photutils shapely opencv-python cloudpickle pycocotools pyregion torchinfo prettytable tqdm scikit-image# ipykernel ipywidgets
+pip install seaborn scipy h5py astropy astroml photutils shapely opencv-python cloudpickle pycocotools pyregion torchinfo prettytable tqdm scikit-image timm # ipykernel ipywidgets
 conda install ipykernel --update-deps --force-reinstall
 
 ################################################################################

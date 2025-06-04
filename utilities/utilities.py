@@ -7,7 +7,7 @@ from tqdm import tqdm
 
 from astropy.io import fits
 from astropy.wcs import WCS
-from astropy.visualization import make_lupton_rgb
+from astropy.visualization import make_lupton_rgb, AsinhStretch, ImageNormalize
 
 from skimage.segmentation import clear_border
 from skimage.measure import label, regionprops
@@ -239,6 +239,139 @@ def max_min_image(root, clusters, type, clip=True, clip_perc=98):
         max_cl.append(np.max(max_im))
         mean_cl.append(np.mean(mean_im))
         std_cl.append(np.mean(std_im))
+
+    return min_cl, max_cl, mean_cl, std_cl
+
+################################################################################
+################################################################################
+
+def stretch_ds9_asinh(img, clip_percent=99.5, asinh_a=0.1):
+    """
+    Stretches astronomical image data using an ASINH stretch with percentile clipping,
+    similar to SAOImage DS9.
+
+    Parameters:
+    ----------
+    img : numpy.ndarray
+        The 2D array containing the image data.
+    clip_percent : float, optional
+        The percentage of the data to retain for scaling.
+        For example, 99.5 means the scaling will be done between the
+        (100-99.5)/2 and 100 - (100-99.5)/2 percentiles. Default is 99.5.
+    asinh_a : float, optional
+        The 'a' parameter for the AsinhStretch, which controls the transition
+        point from linear to logarithmic behavior. Smaller 'a' values give
+        a more logarithmic stretch, enhancing fainter features more.
+        Default is 0.1.
+
+    Returns:
+    -------
+    numpy.ndarray
+        The stretched image data, typically in the range [0, 1].
+    """
+    if not isinstance(img, np.ndarray):
+        raise TypeError("Input img must be a NumPy array.")
+    if img.ndim != 2:
+        raise ValueError("Input img must be a 2D array.")
+
+    # Calculate the percentile levels for clipping
+    lower_percentile = (100.0 - clip_percent) / 2.0
+    upper_percentile = 100.0 - lower_percentile
+
+    # Determine the intensity values at these percentiles
+    # Using nanpercentile to be robust to potential NaN values in FITS data
+    vmin, vmax = np.nanpercentile(img, [lower_percentile, upper_percentile])
+
+    if np.isnan(vmin) or np.isnan(vmax):
+        # If all values are NaN, raise an error
+        raise ValueError("All values in the image data are NaN.")
+
+    if vmin == vmax: # If all values are the same after percentile calculation (e.g. highly sparse data or small image)
+        # Avoid division by zero in normalization.
+        raise ValueError("vmin and vmax are equal. Cannot stretch image.")
+
+    # Create the ASINH stretch object
+    stretch = AsinhStretch(a=asinh_a)
+
+    # Create the ImageNormalize object that will handle clipping, normalization, and stretching
+    # clip=True ensures that values outside [vmin, vmax] are clipped to vmin or vmax
+    # before normalization and stretching.
+    norm = ImageNormalize(vmin=vmin, vmax=vmax, stretch=stretch, clip=True)
+
+    # Apply the normalization and stretch
+    stretched_img = norm(img)
+
+    return stretched_img
+
+################################################################################
+################################################################################
+
+def max_min_image_channel_asinh(root, clusters, type, clip_percent=99.5, asinh_a=0.1):
+    # ch0 = g/I, ch1 = r/Y, ch2 = i/JH
+    if type=='KiDS':
+        ch0 = 'g'
+        ch1 = 'r'
+        ch2 = 'i'
+    elif type=='EUCLID':
+        ch0 = 'I'
+        ch1 = 'Y'
+        ch2 = 'JH'
+    min_cl  = {ch0: [], ch1: [], ch2: []}
+    max_cl  = {ch0: [], ch1: [], ch2: []}
+    mean_cl = {ch0: [], ch1: [], ch2: []}
+    std_cl  = {ch0: [], ch1: [], ch2: []}
+    #
+    for cluster in tqdm(clusters):
+        #if cluster!='A2744':
+        #    continue
+        dir_fits   = root+cluster
+        dir_csv    = root+'csv/'
+        df_cluster = pd.read_csv(dir_csv+'data-'+cluster+'.csv')
+        fits_img   = sorted(list(df_cluster['FITS'].values))
+        min_im  = {ch0: [], ch1: [], ch2: []}
+        max_im  = {ch0: [], ch1: [], ch2: []}
+        mean_im = {ch0: [], ch1: [], ch2: []}
+        std_im  = {ch0: [], ch1: [], ch2: []}
+        for fits_file in fits_img:
+            # load fits image
+            img_path = dir_fits+'/'+fits_file
+            hdul     = fits.open(img_path)
+            # images
+            if type=='KiDS':
+                img_g = hdul[1].data
+                img_r = hdul[2].data
+                img_i = hdul[3].data
+                img   = np.stack((img_i, img_r, img_g))
+            elif type=='EUCLID':
+                img_I  = hdul[1].data
+                img_Y  = hdul[2].data
+                img_JH = (hdul[3].data + hdul[4].data)/2.
+                img    = np.stack((img_I, img_Y, img_JH))
+            hdul.close()
+            # Remove the nan with the average value of the image, but computed 
+            # without considering the nan values
+            for i, band in enumerate(img):
+                #print('NaN in: ', fits_file)
+                if np.isnan(band).any():
+                    img[i] = np.nan_to_num(band, nan=np.nanmean(band))
+            old_shape = np.shape(img) # (3, 1199, 1199)
+            img[0] = stretch_ds9_asinh(img[0], clip_percent=clip_percent, asinh_a=asinh_a)
+            img[1] = stretch_ds9_asinh(img[1], clip_percent=clip_percent, asinh_a=asinh_a)
+            img[2] = stretch_ds9_asinh(img[2], clip_percent=clip_percent, asinh_a=asinh_a)
+            assert np.shape(img)==old_shape
+            #print(np.shape(img)) # (3, 1199, 1199)
+            for i, key in enumerate(min_im):
+                min_im[key].append(np.min(img[i]))
+                max_im[key].append(np.max(img[i]))
+                mean_im[key].append(np.mean(img[i]))
+                std_im[key].append(np.std(img[i]))
+            #break
+    
+        for key in min_cl:
+            min_cl[key].append(np.min(min_im[key]))
+            max_cl[key].append(np.max(max_im[key]))
+            mean_cl[key].append(np.mean(mean_im[key]))
+            std_cl[key].append(np.mean(std_im[key]))
 
     return min_cl, max_cl, mean_cl, std_cl
 
